@@ -1,0 +1,54 @@
+# OS Files
+.DS_Store
+Thumbs.db
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+
+# IDEs & Editors
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.project
+.classpath
+
+# Node (if you add npm packages later)
+node_modules/
+npm-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+debug.log
+
+# Build outputs (if you add bundling)
+dist/
+build/
+*.min.js
+*.min.css
+
+# Misc
+.cache
+.temp
+temp/
+*.tmp
+*.backup
+
+# IDE specific
+.vscode/settings.json
+.idea/workspace.xml

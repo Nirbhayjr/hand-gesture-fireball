@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔥 Hand Gesture AR - Real-time Hand Tracking & Fireball Effects</title>
+    
+    <!-- Meta Description & Keywords -->
+    <meta name="description" content="Interactive real-time hand tracking AR experience with gesture recognition. Make a fist to shoot continuous fireballs. No installation required - works in your browser!">
+    <meta name="keywords" content="hand tracking, AR, augmented reality, gesture recognition, machine learning, MediaPipe, fireball, interactive, real-time">
+    <meta name="author" content="Hand Gesture AR Developer">
+    <meta name="theme-color" content="#050510">
+    
+    <!-- Open Graph Tags (Social Media) -->
+    <meta property="og:title" content="🔥 Hand Gesture AR - Interactive Fireball Casting">
+    <meta property="og:description" content="Experience real-time hand tracking with gesture recognition. Cast fireballs by making a fist!">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://via.placeholder.com/1200x630?text=Hand+Gesture+AR">
+    
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="🔥 Hand Gesture AR - Fireball Casting">
+    <meta name="twitter:description" content="Real-time hand tracking and gesture recognition. Cast fireballs with your hands!">
+    <meta name="twitter:image" content="https://via.placeholder.com/1200x630?text=Hand+Gesture+AR">
+    
+    <!-- Additional Meta Tags -->
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English">
+    
+    <!-- MediaPipe Hands CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --bg-color: #050510;
+            --text-color: #ffffff;
+            --glass-bg: rgba(20, 25, 40, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --glass-blur: blur(16px);
+            --accent: #00ffcc;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+        }
+
+        .video-container {
+            position: absolute;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .input_video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror */
+            z-index: 0; /* Let the raw camera sit behind */
+            filter: brightness(0.6) contrast(1.1); /* Subtle dark to make neon pop */
+        }
+
+        /* 
+         * Background Canvas captures the video frame and applies the matrix rain/starfield 
+         */
+        #bgCanvas, #mainCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror */
+        }
+        
+        #bgCanvas {
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #mainCanvas {
+            z-index: 5;
+            pointer-events: none;
+            /* We use mix-blend-mode for the glowing effects in canvas */
+        }
+
+        /* UI Overlays */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            pointer-events: none;
+        }
+
+        .panel {
+            background: linear-gradient(135deg, rgba(10, 20, 40, 0.6) 0%, rgba(20, 10, 40, 0.4) 100%);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid rgba(0, 255, 200, 0.3);
+            border-radius: 12px;
+            padding: 16px 20px;
+            box-shadow: 0 8px 32px rgba(0, 255, 200, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        /* Info Panel Right Side */
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        /* Performance optimized panel */
+        .perf-panel {
+            background: rgba(0, 30, 60, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 255, 200, 0.3);
+            border-radius: 10px;
+            padding: 12px 16px;
+            box-shadow: 0 0 20px rgba(0, 255, 200, 0.1);
+            font-size: 0.85rem;
+        }
+
+        .stat {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.8);
+            min-width: 200px;
+            font-family: 'Courier New', monospace;
+        }
+        .stat:last-child { margin-bottom: 0; }
+        .stat span.val { 
+            font-weight: bold; 
+            color: var(--accent);
+            text-shadow: 0 0 8px var(--accent);
+            min-width: 50px;
+            text-align: right;
+        }
+
+        /* Themes */
+        #themes {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            gap: 12px;
+            background: rgba(10, 20, 35, 0.8);
+            backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--glass-border);
+            border-radius: 40px;
+            padding: 12px;
+            transition: opacity 0.5s;
+            box-shadow: 0 8px 32px rgba(0, 255, 200, 0.1);
+        }
+
+        .theme-btn {
+            background: transparent;
+            border: 1.5px solid rgba(255,255,255,0.2);
+            color: white;
+            padding: 10px 18px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: 0.3s ease;
+            font-weight: 600;
+            font-size: 0.9rem;
+            white-space: nowrap;
+            text-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+        }
+        
+        .theme-btn:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(255,255,255,0.4);
+        }
+        
+        .theme-btn.active {
+            background: rgba(255, 0, 204, 0.2);
+            border-color: #ff00cc;
+            text-shadow: 0 0 10px #ff00cc;
+            box-shadow: 0 0 15px rgba(255, 0, 204, 0.4);
+        }
+
+        /* Start Overlay */
+        #startOverlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(5,5,16,0.95) 0%, rgba(30,0,60,0.95) 100%);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(10px);
+            transition: opacity 0.5s ease;
+        }
+
+        .start-btn {
+            padding: 18px 50px;
+            font-size: 1.3rem;
+            background: linear-gradient(45deg, #ff00cc, #3333ff);
+            border: 2px solid #ff00cc;
+            color: white;
+            border-radius: 40px;
+            cursor: pointer;
+            box-shadow: 0 0 30px rgba(255, 0, 204, 0.6), inset 0 0 20px rgba(255, 255, 255, 0.1);
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .start-btn:hover { 
+            transform: scale(1.08);
+            box-shadow: 0 0 50px rgba(255, 0, 204, 0.8), inset 0 0 20px rgba(255, 255, 255, 0.2);
+        }
+        .start-btn:active {
+            transform: scale(0.95);
+        }
+
+        .hidden { opacity: 0; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <!-- Start Overlay (Required for AudioContext initialization) -->
+    <div id="startOverlay">
+        <h1 style="margin-bottom: 10px; font-weight: 300; letter-spacing: 4px; font-size: 3rem;">✨ NEON AURA AR ✨</h1>
+        <p style="margin-bottom: 30px; color: #00ffcc; font-size: 0.95rem; letter-spacing: 1px;">Next Generation Hand Tracking</p>
+        <p style="margin-bottom: 40px; color: #888; max-width: 500px;">Grant camera permissions and interact with your hands in real-time. Create stunning visual effects with gesture recognition!</p>
+        <button class="start-btn" id="startBtn">🚀 Enter Experience</button>
+        <p style="margin-top: 40px; color: #666; font-size: 0.8rem;">Works best in Chrome, Edge, or Firefox</p>
+    </div>
+
+    <div class="video-container">
+        <video class="input_video" autoplay playsinline></video>
+        <canvas id="bgCanvas"></canvas>
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <!-- UI Overlay -->
+    <div id="hud" class="hidden">
+        <div class="panel">
+            <div class="stat">Hands Detected: <span class="val" id="ui-hands">0</span></div>
+            <div class="stat">FPS: <span class="val" id="ui-fps">0</span></div>
+            <div class="stat">Latency: <span class="val" id="ui-latency">0ms</span></div>
+        </div>
+        <div class="panel">
+            <div class="stat">Gesture: <span class="val" id="ui-gesture">None</span></div>
+            <div class="stat">Spread: <span class="val" id="ui-spread">0%</span></div>
+            <div class="stat">Speed: <span class="val" id="ui-speed">0%</span></div>
+        </div>
+    </div>
+
+    <!-- Info Panel Right Side -->
+    <div id="info-panel" class="hidden">
+        <div class="perf-panel">
+            <div style="color: #00ffcc; margin-bottom: 4px;">💡 Tips:</div>
+            <div style="color: rgba(255,255,255,0.7); font-size: 0.8rem; line-height: 1.3;">
+                • 🔥 Make a fist = Fire!
+                • Open hand = Stop
+                • Use both hands
+                • Use keyboard (R/C/L/O/G)
+            </div>
+        </div>
+    </div>
+
+    <div id="themes" class="hidden">
+        <button class="theme-btn active" data-theme="Rainbow">Rainbow</button>
+        <button class="theme-btn" data-theme="Cyberpunk">Cyberpunk</button>
+        <button class="theme-btn" data-theme="Lava">Lava</button>
+        <button class="theme-btn" data-theme="Ocean">Ocean</button>
+        <button class="theme-btn" data-theme="Galaxy">Galaxy</button>
+        <button class="theme-btn" data-theme="Fire">🔥 Fire</button>
+    </div>
+
+<script>
+/** 
+ * GLOBALS & CONFIG
+ */
+// MediaPipe Hand Skeleton Connections
+const HAND_CONNECTIONS = [
+    [0, 1], [1, 2], [2, 3], [3, 4],           // Thumb
+    [0, 5], [5, 6], [6, 7], [7, 8],           // Index
+    [0, 9], [9, 10], [10, 11], [11, 12],     // Middle
+    [0, 13], [13, 14], [14, 15], [15, 16],   // Ring
+    [0, 17], [17, 18], [18, 19], [19, 20]    // Pinky
+];
+
+const videoElement = document.querySelector('.input_video');
+const bgCanvas = document.getElementById('bgCanvas');
+const mainCanvas = document.getElementById('mainCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = mainCanvas.getContext('2d');
+
+let width = window.innerWidth;
+let height = window.innerHeight;
+
+let time = 0;
+let lastTime = performance.now();
+let framesThisSecond = 0;
+let lastFpsTime = performance.now();
+
+let currentHands = []; // Latest data from MediaPipe
+let handVelocities = [0, 0]; // Hand movement speeds for each hand
+let handTrails = [[], []]; // Store hand motion trails
+const TRAIL_LENGTH = 8;
+
+// Theme Config
+let currentTheme = 'Rainbow';
+const themes = {
+    'Rainbow':   (t, index, total) => `hsl(${(t * 100 + index * (360/total)) % 360}, 100%, 60%)`,
+    'Cyberpunk': (t, index, total) => (index % 2 === 0) ? '#ff003c' : '#00f0ff',
+    'Lava':      (t, index, total) => `hsl(${(10 + (index * 10)) % 40}, 100%, ${50 + Math.sin(t)*10}%)`,
+    'Ocean':     (t, index, total) => `hsl(${180 + (index * 20)}, 100%, 60%)`,
+    'Galaxy':    (t, index, total) => `hsl(${260 + Math.sin(t*2 + index)*40}, 100%, 65%)`,
+    'Fire':      (t, index, total) => `hsl(${(20 + index * 10) % 60}, 100%, ${60 + Math.sin(t)*20}%)`
+};
+
+// Physics Engines Data
+let particles = [];
+let ripples = [];
+let projectiles = []; // Fireballs/energy projectiles
+const FINGER_TIPS = [4, 8, 12, 16, 20];
+
+// Hand motion tracking
+let handFistMode = [false, false]; // Track if hand is in fist mode
+let lastProjectileSpawnTime = [0, 0]; // Throttle projectile spawning
+
+// Matrix Background
+let matrixColumns = [];
+const fontSize = 16;
+let maxColumns = 0;
+
+// Audio Node References
+let audioCtx = null;
+let humOsc = null;
+let humGain = null;
+
+// UI Elements
+const uiHands = document.getElementById('ui-hands');
+const uiFps = document.getElementById('ui-fps');
+const uiGesture = document.getElementById('ui-gesture');
+const uiSpread = document.getElementById('ui-spread');
+
+/**
+ * DRAWING UTILITIES
+ */
+function drawConnectors(ctx, landmarks, connections, options = {}) {
+    const { color = '#fff', lineWidth = 2 } = options;
+    
+    if (!landmarks || !connections) return;
+    
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    connections.forEach(([start, end]) => {
+        if (start < landmarks.length && end < landmarks.length) {
+            const p1 = landmarks[start];
+            const p2 = landmarks[end];
+            
+            if (p1 && p2 && p1.x !== undefined && p2.x !== undefined) {
+                const x1 = p1.x * width;
+                const y1 = p1.y * height;
+                const x2 = p2.x * width;
+                const y2 = p2.y * height;
+                
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+        }
+    });
+}
+
+// Additional UI Elements
+const uiLatency = document.getElementById('ui-latency');
+const uiSpeed = document.getElementById('ui-speed');
+const uiInfoPanel = document.getElementById('info-panel');
+
+// Gesture state tracking
+let lastGestureTime = 0;
+let currentGestureString = "None";
+
+/**
+ * INITIALIZATION
+ */
+function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    bgCanvas.width = width;
+    bgCanvas.height = height;
+    mainCanvas.width = width;
+    mainCanvas.height = height;
+    
+    maxColumns = Math.floor(width / fontSize);
+    matrixColumns = new Array(maxColumns).fill(1).map(() => Math.random() * height/fontSize);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// UI Theme Switcher
+document.querySelectorAll('.theme-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+        e.target.classList.add('active');
+        currentTheme = e.target.getAttribute('data-theme');
+        document.documentElement.style.setProperty('--accent', themes[currentTheme](0, 1, 1));
+    });
+});
+
+// Keyboard shortcuts for theme switching
+document.addEventListener('keydown', (e) => {
+    const themeMap = { 'R': 'Rainbow', 'C': 'Cyberpunk', 'L': 'Lava', 'O': 'Ocean', 'G': 'Galaxy', 'F': 'Fire' };
+    const theme = themeMap[e.key.toUpperCase()];
+    
+    if (theme && themes[theme]) {
+        currentTheme = theme;
+        document.querySelectorAll('.theme-btn').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-theme') === theme);
+        });
+        document.documentElement.style.setProperty('--accent', themes[currentTheme](0, 1, 1));
+    }
+});
+
+// Update speed indicator in UI
+setInterval(() => {
+    const avgSpeed = Math.round((handVelocities[0] + handVelocities[1]) / 2 * 200);
+    uiSpeed.innerText = Math.min(avgSpeed, 100) + '%';
+}, 100);
+
+// Start button triggers AudioContext and hides overlay
+document.getElementById('startBtn').addEventListener('click', () => {
+    document.getElementById('startOverlay').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('themes').classList.remove('hidden');
+    initAudio();
+    initMediaPipe();
+    requestAnimationFrame(renderLoop);
+});
+
+
+/**
+ * AUDIO ENGINE
+ */
+function initAudio() {
+    try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // Continuous Hum
+        humOsc = audioCtx.createOscillator();
+        humGain = audioCtx.createGain();
+        
+        humOsc.type = 'sine';
+        humOsc.frequency.value = 100;
+        
+        humGain.gain.value = 0; // Mute until hands are seen
+        
+        humOsc.connect(humGain);
+        humGain.connect(audioCtx.destination);
+        humOsc.start();
+    } catch(e) {
+        console.error("Web Audio API failed", e);
+    }
+}
+
+function triggerZap() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    // Zap sound profile
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.1);
+    
+    gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+    
+    osc.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.15);
+}
+
+function triggerFireball() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    // Fireball sound profile - whoosh with vibrato
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(200, audioCtx.currentTime + 0.02);
+    osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.15);
+    
+    gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+    
+    osc.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.2);
+}
+
+function updateHum(activeHands) {
+    if (!audioCtx || !humGain) return;
+    if (activeHands.length < 2) {
+        humGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+        return;
+    }
+
+    // Measure distance between index fingers to modulate volume
+    if (!activeHands[0][8] || !activeHands[1][8]) return;
+    
+    const p1 = activeHands[0][8];
+    const p2 = activeHands[1][8];
+    const dx = p1.x - p2.x;
+    const dy = p1.y - p2.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    
+    // The closer they are, the higher the pitch and volume
+    const targetFreq = 100 + (1 - Math.min(dist, 1)) * 400;
+    const targetVolume = 0.05 + (1 - Math.min(dist, 1)) * 0.2;
+    
+    humOsc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.1);
+    humGain.gain.setTargetAtTime(targetVolume, audioCtx.currentTime, 0.1);
+}
+
+/**
+ * MATH & STATE LOGIC
+ */
+function getDist(p1, p2) {
+    return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+}
+
+// Convert normalized landmark to specific canvas scale (Note: canvas is horizontally flipped)
+function mapToCanvas(point) {
+    return { x: point.x * width, y: point.y * height };
+}
+
+let lastPinchState = [false, false]; // Prevents rapid re-triggering
+
+function detectGestures() {
+    if (!currentHands.length) return;
+    
+    currentHands.forEach((hand, idx) => {
+        if (!hand || hand.length < 21) return; // Validate hand data
+        
+        try {
+            // FIST DETECTION - Detect fist gesture for continuous fireballs
+            const palm = hand[0];
+            const isFistNow = isFist(hand);
+            
+            if (isFistNow) {
+                handFistMode[idx] = true;
+                currentGestureString = "🔥 CONTINUOUS FIRE!";
+                lastGestureTime = time;
+                
+                // Cast fireballs continuously in the direction the fist is pointing
+                const projectileColor = themes[currentTheme](time, idx, 2);
+                
+                // Get hand pointing direction based on finger orientation
+                const pointingDir = getHandPointingDirection(hand);
+                spawnProjectile(mapToCanvas(palm), pointingDir, projectileColor, idx);
+            } else {
+                if (handFistMode[idx]) {
+                    currentGestureString = "Hand Open";
+                    lastGestureTime = time;
+                }
+                handFistMode[idx] = false;
+            }
+            
+            // Pinch Detection: Thumb (4) and Index (8)
+            const thumb = hand[4];
+            const index = hand[8];
+            
+            if (!thumb || !index) return;
+            
+            const dist = getDist(thumb, index);
+            const isPinching = dist < 0.08;
+            
+            if (isPinching && !lastPinchState[idx]) {
+                const midpoint = {
+                    x: (thumb.x + index.x) / 2, 
+                    y: (thumb.y + index.y) / 2
+                };
+                createShockwave(mapToCanvas(midpoint), themes[currentTheme](time, 1, 1));
+                triggerZap();
+                currentGestureString = "PINCH!";
+                lastGestureTime = time;
+            }
+            lastPinchState[idx] = isPinching;
+            
+            // Peace Sign: Index and Middle up, others down
+            if (isPeaceSign(hand)) {
+                currentGestureString = "PEACE ✌";
+                lastGestureTime = time;
+            }
+            
+            // Thumbs Up: Thumb up, others down
+            if (isThumbsUp(hand)) {
+                currentGestureString = "THUMBS UP 👍";
+                lastGestureTime = time;
+            }
+            
+            // Open Palm: All fingers spread wide
+            if (isOpenPalm(hand)) {
+                currentGestureString = "OPEN PALM ✋";
+                lastGestureTime = time;
+            }
+            
+        } catch (e) {
+            console.warn("Gesture detection error:", e);
+        }
+    });
+
+    // Spread Percentage
+    if (currentHands[0] && currentHands[0].length >= 21) {
+        const palm = currentHands[0][0];
+        const index = currentHands[0][8];
+        const pinky = currentHands[0][20];
+        
+        if (palm && index && pinky) {
+            const spread = Math.max(getDist(index, pinky), getDist(index, palm));
+            let spreadPct = Math.min(Math.round(spread * 300), 100);
+            uiSpread.innerText = spreadPct + '%';
+            
+            if (time - lastGestureTime > 0.5) {
+                uiGesture.innerText = spreadPct > 60 ? "Open Hand" : "Fist";
+            } else {
+                uiGesture.innerText = currentGestureString;
+            }
+        }
+    }
+}
+
+function isPeaceSign(hand) {
+    if (hand.length < 21) return false;
+    const index = hand[8], middle = hand[12], ring = hand[16], pinky = hand[20];
+    const indexTip = hand[7], middleTip = hand[11];
+    
+    // Index and middle above others
+    return indexTip && middleTip && indexTip.y < hand[5].y && middleTip.y < hand[9].y;
+}
+
+function isThumbsUp(hand) {
+    if (hand.length < 21) return false;
+    const thumb = hand[4], index = hand[8], pinky = hand[20];
+    
+    // Thumb higher than other fingers
+    return thumb && thumb.y < index.y && thumb.y < pinky.y;
+}
+
+function isOpenPalm(hand) {
+    if (hand.length < 21) return false;
+    const palm = hand[0];
+    const tips = [hand[4], hand[8], hand[12], hand[16], hand[20]];
+    
+    // All fingertips far from palm
+    return tips.every(tip => tip && getDist(palm, tip) > 0.3);
+}
+
+function isFist(hand) {
+    if (hand.length < 21) return false;
+    const palm = hand[0];
+    const tips = [hand[4], hand[8], hand[12], hand[16], hand[20]];
+    
+    // All fingertips close to palm (fist position)
+    return tips.every(tip => tip && getDist(palm, tip) < 0.15);
+}
+
+function getHandPointingDirection(hand) {
+    if (!hand || hand.length < 21) return { x: 1, y: 0 };
+    
+    const palm = hand[0];
+    
+    // Use middle finger (landmark 12) as the pointing direction
+    // Middle finger: base=9, middle=10, tip=12
+    const middleBase = hand[9];
+    const middleTip = hand[12];
+    
+    if (!middleBase || !middleTip) return { x: 1, y: 0 };
+    
+    // Calculate direction vector from palm to middle finger tip
+    const dirX = middleTip.x - palm.x;
+    const dirY = middleTip.y - palm.y;
+    const magnitude = Math.sqrt(dirX * dirX + dirY * dirY);
+    
+    // Normalize the direction
+    if (magnitude === 0) return { x: 1, y: 0 };
+    
+    return {
+        x: dirX / magnitude,
+        y: dirY / magnitude
+    };
+}
+
+/**
+ * EFFECTS & PHYSICS
+ */
+function createParticles(pos, color, count = 3) {
+    for (let i=0; i<count; i++) {
+        particles.push({
+            x: pos.x,
+            y: pos.y,
+            vx: (Math.random() - 0.5) * 8,
+            vy: (Math.random() - 0.5) * 8,
+            life: 1.0,
+            color: color,
+            size: Math.random() * 3 + 1
+        });
+    }
+}
+
+function createShockwave(pos, color) {
+    ripples.push({
+        x: pos.x,
+        y: pos.y,
+        radius: 0,
+        maxRadius: 150 + Math.random() * 100,
+        life: 1.0,
+        color: color
+    });
+}
+
+/**
+ * PROJECTILE SYSTEM (Fireballs)
+ */
+function spawnProjectile(palmPos, direction, color, handIdx) {
+    // Throttle projectile spawning - faster rate for continuous stream
+    if (time - lastProjectileSpawnTime[handIdx] < 0.08) return;
+    lastProjectileSpawnTime[handIdx] = time;
+    
+    triggerFireball(); // Play sound effect
+    
+    const baseDamping = 0.97;
+    projectiles.push({
+        x: palmPos.x,
+        y: palmPos.y,
+        vx: direction.x * (8 + Math.random() * 2),
+        vy: direction.y * (8 + Math.random() * 2),
+        size: 14 + Math.random() * 6,
+        maxSize: 14 + Math.random() * 8,
+        life: 1.0,
+        color: color,
+        trail: [], // Motion trail
+        glowIntensity: 1.0,
+        rotation: Math.random() * Math.PI * 2,
+        angularVelocity: (Math.random() - 0.5) * 0.3
+    });
+}
+
+function updateProjectiles() {
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        const proj = projectiles[i];
+        
+        // Update velocity (minimal gravity for energy blasts)
+        proj.vy += 0.05; // Reduced gravity
+        proj.vx *= 0.99;
+        proj.vy *= 0.99;
+        
+        // Update position
+        proj.x += proj.vx;
+        proj.y += proj.vy;
+        
+        // Update size (shrinking)
+        proj.size *= 0.98;
+        proj.life -= 0.025;
+        
+        // Rotation
+        proj.rotation += proj.angularVelocity;
+        
+        // Store trail points
+        if (proj.trail.length > 12) proj.trail.shift();
+        proj.trail.push({ x: proj.x, y: proj.y });
+        
+        // Remove if dead
+        if (proj.life <= 0 || proj.size < 1) {
+            projectiles.splice(i, 1);
+        }
+    }
+}
+
+function drawProjectiles() {
+    projectiles.forEach(proj => {
+        if (proj.size < 1) return;
+        
+        // Draw motion trail
+        ctx.globalCompositeOperation = 'lighter';
+        if (proj.trail.length > 1) {
+            for (let i = 0; i < proj.trail.length - 1; i++) {
+                const p1 = proj.trail[i];
+                const p2 = proj.trail[i + 1];
+                const alpha = (i / proj.trail.length) * 0.4 * proj.life;
+                
+                ctx.strokeStyle = proj.color;
+                ctx.globalAlpha = alpha;
+                ctx.lineWidth = (proj.size * (i / proj.trail.length)) * 0.6;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            }
+        }
+        ctx.globalAlpha = 1;
+        
+        // Draw projectile core (rotating flame effect)
+        ctx.save();
+        ctx.translate(proj.x, proj.y);
+        ctx.rotate(proj.rotation);
+        
+        // Glow effect
+        ctx.shadowColor = proj.color;
+        ctx.shadowBlur = 30 * proj.life;
+        ctx.fillStyle = proj.color;
+        ctx.globalAlpha = proj.life * 0.9;
+        
+        // Draw as rotating star/flame shape
+        ctx.beginPath();
+        const sides = 5;
+        for (let i = 0; i < sides; i++) {
+            const angle = (i / sides) * Math.PI * 2;
+            const isOuter = i % 2 === 0;
+            const r = isOuter ? proj.size : proj.size * 0.4;
+            const x = Math.cos(angle) * r;
+            const y = Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        
+        // Inner bright core
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = proj.life * 0.7;
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.size * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.restore();
+        ctx.globalCompositeOperation = 'screen';
+    });
+}
+function drawBackground() {
+    // Use destination-out to fade out the previous frame's drops, leaving a transparent trail
+    bgCtx.globalCompositeOperation = 'destination-out';
+    const avgVelocity = (handVelocities[0] + handVelocities[1]) / 2;
+    bgCtx.fillStyle = `rgba(0, 0, 0, ${0.12 + Math.min(avgVelocity * 15, 0.4)})`;
+    bgCtx.fillRect(0, 0, width, height);
+    bgCtx.globalCompositeOperation = 'source-over';
+
+    // Matrix Rain Effect mapping to hand speed
+    bgCtx.fillStyle = themes[currentTheme](time, 1, 1);
+    bgCtx.font = fontSize + "px 'Courier New', monospace";
+    bgCtx.globalAlpha = 0.3;
+    
+    // Matrix speed boosts when hands move fast
+    let speedMult = 1 + (avgVelocity * 120);
+
+    for (let i = 0; i < matrixColumns.length; i++) {
+        // Only draw randomly to keep it sparse like stars/rain
+        if (Math.random() > 0.93) {
+            const char = String.fromCharCode(0x30A0 + Math.random() * 96);
+            bgCtx.fillText(char, i * fontSize, matrixColumns[i] * fontSize);
+        }
+        
+        matrixColumns[i] += Math.random() * speedMult * 0.3;
+        
+        if (matrixColumns[i] * fontSize > height && Math.random() > 0.85) {
+            matrixColumns[i] = 0;
+        }
+    }
+    bgCtx.globalAlpha = 1.0;
+}
+
+function updatePhysics() {
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;     // Fade out
+        p.vy += 0.1;        // Gravity
+        
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+        } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.fill();
+        }
+    }
+    
+    // Ripples / Shockwaves
+    for (let i = ripples.length - 1; i >= 0; i--) {
+        let r = ripples[i];
+        r.radius += (r.maxRadius - r.radius) * 0.1; // Ease out
+        r.life -= 0.03;
+        
+        if (r.life <= 0) {
+            ripples.splice(i, 1);
+        } else {
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            ctx.strokeStyle = r.color;
+            ctx.lineWidth = 4 * r.life;
+            ctx.globalAlpha = r.life;
+            ctx.stroke();
+        }
+    }
+    ctx.globalAlpha = 1.0; // Reset
+}
+
+/**
+ * MAIN RENDER PIPELINE
+ */
+function renderLoop(timestamp) {
+    requestAnimationFrame(renderLoop);
+    
+    let dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+    time += dt;
+
+    // Update FPS Counter
+    framesThisSecond++;
+    if (timestamp > lastFpsTime + 1000) {
+        uiFps.innerText = framesThisSecond;
+        framesThisSecond = 0;
+        lastFpsTime = timestamp;
+    }
+
+    drawBackground();
+
+    // The main canvas will clear fully each frame since we handle ghosting via bgCanvas 
+    // BUT user requested trailing motion blur for fingertips.
+    // Instead of clearRect, we fade the main canvas using destination-out to keep it transparent
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillRect(0, 0, width, height);
+
+    // Enable Screen mode for additive light effects (like neon bloom)
+    ctx.globalCompositeOperation = 'screen'; // Creates glowy overlapping effects
+
+    // Render Physics layer
+    updatePhysics();
+    updateProjectiles();
+    drawProjectiles();
+
+    // Process Hand Logic if present
+    if (currentHands.length > 0) {
+        
+        // 1. Draw Hand Motion Trails
+        currentHands.forEach((hand, handIndex) => {
+            if (!hand || hand.length < 21) return;
+            
+            // Draw trail for palm
+            const palmPos = mapToCanvas(hand[0]);
+            if (!handTrails[handIndex]) handTrails[handIndex] = [];
+            handTrails[handIndex].push(palmPos);
+            if (handTrails[handIndex].length > TRAIL_LENGTH) {
+                handTrails[handIndex].shift();
+            }
+            
+            // Draw motion trail
+            ctx.globalCompositeOperation = 'lighter';
+            handTrails[handIndex].forEach((pos, idx) => {
+                const alpha = idx / TRAIL_LENGTH * 0.3;
+                const trailColor = themes[currentTheme](time, handIndex, 2);
+                ctx.fillStyle = trailColor;
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, 3 - idx / TRAIL_LENGTH * 2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalCompositeOperation = 'screen';
+            ctx.globalAlpha = 1;
+        });
+        
+        // 2. Draw Skeleton
+        currentHands.forEach((hand, handIndex) => {
+            if (!hand || hand.length < 21) return;
+            
+            const glowColor = themes[currentTheme](time, handIndex, 2);
+            
+            // Draw MediaPipe skeleton connectors using custom styles
+            ctx.shadowColor = glowColor;
+            ctx.shadowBlur = 12;
+            drawConnectors(ctx, hand, HAND_CONNECTIONS, {
+                color: glowColor,
+                lineWidth: 2.5
+            });
+            ctx.shadowBlur = 0;
+            
+            // Draw Landmarks with neon bloom
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = glowColor;
+            
+            // Draw all joints
+            hand.forEach((pt, idx) => {
+                if (!pt || pt.x === undefined) return;
+                
+                const x = pt.x * width;
+                const y = pt.y * height;
+                
+                if (FINGER_TIPS.includes(idx)) {
+                    // Fingertips - brighter
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(x, y, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Spawn particles at fingertips
+                    if (Math.random() > 0.65) {
+                        createParticles({ x, y }, glowColor, 1);
+                    }
+                } else {
+                    // Regular joints
+                    ctx.fillStyle = glowColor;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+            ctx.shadowBlur = 0;
+        });
+
+        // 2. Cross-Hand Interactions (Lightning & Gradients)
+        if (currentHands.length >= 2 && currentHands[0] && currentHands[1]) {
+            const h1 = currentHands[0];
+            const h2 = currentHands[1];
+            
+            if (h1.length >= 21 && h2.length >= 21) {
+                // A. Rainbow Connecting Lines
+                FINGER_TIPS.forEach((tipIndex, idx) => {
+                    const pt1 = mapToCanvas(h1[tipIndex]);
+                    const pt2 = mapToCanvas(h2[tipIndex]);
+                    const dist = getDist(pt1, pt2);
+                    
+                    const col = themes[currentTheme](time, idx, FINGER_TIPS.length);
+                    
+                    // Lightning electric arc when very close
+                    if (dist < 180 && Math.random() > 0.4) {
+                        ctx.beginPath();
+                        ctx.moveTo(pt1.x, pt1.y);
+                        const midX = (pt1.x + pt2.x)/2 + (Math.random() - 0.5) * 60;
+                        const midY = (pt1.y + pt2.y)/2 + (Math.random() - 0.5) * 60;
+                        ctx.lineTo(midX, midY);
+                        ctx.lineTo(pt2.x, pt2.y);
+                        
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.shadowBlur = 25;
+                        ctx.shadowColor = col;
+                        ctx.lineWidth = 3.5;
+                        ctx.stroke();
+                    }
+
+                    // Normal flowing gradient line
+                    ctx.beginPath();
+                    ctx.moveTo(pt1.x, pt1.y);
+                    ctx.lineTo(pt2.x, pt2.y);
+                    
+                    let grad = ctx.createLinearGradient(pt1.x, pt1.y, pt2.x, pt2.y);
+                    grad.addColorStop(0, themes[currentTheme](time, idx, 5));
+                    grad.addColorStop(0.5, themes[currentTheme](time, idx + 1, 5));
+                    grad.addColorStop(1, themes[currentTheme](time, idx + 2, 5));
+                    
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 4.5;
+                    ctx.shadowBlur = 12;
+                    ctx.shadowColor = col;
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+                });
+
+                // B. Mandala drawing
+                let allTips = FINGER_TIPS.map(t => mapToCanvas(h1[t])).concat(
+                              FINGER_TIPS.map(t => mapToCanvas(h2[t])) );
+                
+                ctx.save();
+                let cx = allTips.reduce((sum, p) => sum + p.x, 0) / 10;
+                let cy = allTips.reduce((sum, p) => sum + p.y, 0) / 10;
+                
+                ctx.translate(cx, cy);
+                ctx.rotate(time * 0.5);
+                
+                ctx.beginPath();
+                for (let i=0; i<10; i++) {
+                    const t1 = { x: allTips[i].x - cx, y: allTips[i].y - cy };
+                    const t2 = { x: allTips[(i+3)%10].x - cx, y: allTips[(i+3)%10].y - cy };
+                    ctx.moveTo(t1.x, t1.y);
+                    ctx.lineTo(t2.x, t2.y);
+                }
+                ctx.strokeStyle = `rgba(255, 255, 255, 0.15)`;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+        
+        detectGestures();
+    }
+    
+    ctx.globalCompositeOperation = 'source-over'; // Restore
+}
+
+/**
+ * MEDIAPIPE INITIALIZATION
+ */
+function initMediaPipe() {
+    const hands = new Hands({locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+    }});
+
+    hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1, 
+        minDetectionConfidence: 0.7,
+        minTrackingConfidence: 0.7
+    });
+
+    hands.onResults((results) => {
+        if (!audioCtx) return; // Wait for initialization
+
+        const processingStart = performance.now();
+
+        // Update global state for render loop to read from
+        uiHands.innerText = results.multiHandLandmarks ? results.multiHandLandmarks.length : 0;
+        
+        // Calculate velocity for each hand
+        if (results.multiHandLandmarks) {
+            results.multiHandLandmarks.forEach((hand, handIdx) => {
+                if (currentHands.length > handIdx && currentHands[handIdx] && hand.length > 8) {
+                    try {
+                        const oldP = currentHands[handIdx][8];
+                        const newP = hand[8];
+                        if (oldP && newP && oldP.x !== undefined) {
+                            const dist = getDist(oldP, newP);
+                            handVelocities[handIdx] = dist;
+                        }
+                    } catch (e) {
+                        console.warn("Velocity calc error:", e);
+                    }
+                }
+            });
+        }
+
+        currentHands = results.multiHandLandmarks || [];
+        updateHum(currentHands);
+        
+        const processingTime = performance.now() - processingStart;
+        uiLatency.innerText = Math.round(processingTime) + 'ms';
+    });
+
+    const camera = new Camera(videoElement, {
+        onFrame: async () => {
+            await hands.send({image: videoElement});
+        },
+        width: 1280,
+        height: 720,
+        facingMode: 'user'
+    });
+    
+    camera.start();
+}
+
+</script>
+</body>
+</html>
